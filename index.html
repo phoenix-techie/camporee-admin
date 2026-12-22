@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Camporee Photos · Admin</title>
+<style>
+:root{--navy:#14274e;--amber:#f2a900;--paper:#f7f6f2;--line:#e3e1da;--muted:#5b6170;--danger:#b03a2e}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--paper);color:#1b1f2a}
+button{font:inherit;cursor:pointer}
+header{background:var(--navy);color:#fff;padding:12px 20px;display:flex;align-items:center;gap:16px}
+header h1{font-size:18px;margin:0;flex:1}
+header span{font-size:13px;color:#c9d3e8}
+.btn{border:2px solid var(--navy);background:#fff;color:var(--navy);border-radius:10px;padding:8px 14px;font-weight:600}
+.btn.primary{background:var(--navy);color:#fff}
+.btn.danger{border-color:var(--danger);color:var(--danger)}
+.btn:disabled{opacity:.5;cursor:default}
+#login{max-width:360px;margin:12vh auto;background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px}
+#login h2{margin:0 0 4px;color:var(--navy)}
+label{display:block;font-size:13px;margin:14px 0 4px;color:var(--muted)}
+input,select{width:100%;padding:10px 12px;border:1px solid #c9c7bf;border-radius:10px;font:inherit}
+.err{color:var(--danger);font-size:13px;min-height:18px;margin-top:10px}
+main{max-width:1200px;margin:0 auto;padding:20px}
+.tabs{display:flex;gap:8px;margin-bottom:16px}
+.tab{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 16px}
+.tab.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px}
+.stat b{display:block;font-size:26px;color:var(--navy)}
+.stat small{color:var(--muted)}
+.bars{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:16px}
+.bar{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:13px}
+.bar i{display:block;height:14px;background:var(--amber);border-radius:4px}
+.bar span:first-child{width:70px}
+.filters{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.filters select{width:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.cell{aspect-ratio:1;border-radius:12px;background:#e6e4dc center/cover;cursor:pointer;border:1px solid var(--line);position:relative}
+.cell small{position:absolute;left:0;right:0;bottom:0;background:rgba(8,15,32,.72);color:#fff;font-size:11px;padding:4px 6px;border-radius:0 0 12px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#modal{position:fixed;inset:0;background:rgba(10,15,30,.6);display:none;align-items:center;justify-content:center;padding:16px}
+#modal.on{display:flex}
+.card{background:#fff;border-radius:16px;max-width:900px;width:100%;max-height:92vh;overflow:auto;display:grid;grid-template-columns:1.3fr 1fr}
+@media(max-width:760px){.card{grid-template-columns:1fr}}
+.card img{width:100%;height:100%;object-fit:contain;background:#111;min-height:240px}
+.info{padding:18px;font-size:14px;line-height:1.5}
+.info h3{margin:0 0 4px}
+.muted{color:var(--muted)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.hidden{display:none!important}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1b1f2a;color:#fff;padding:10px 16px;border-radius:10px;display:none}
+</style>
+</head>
+<body>
+<div id="login">
+  <h2>Camporee Photos</h2>
+  <div class="muted">Admin sign-in · same BSG ID and PIN as the apps</div>
+  <label for="bsg">BSG ID</label><input id="bsg" placeholder="BSG123456789" autocomplete="username" maxlength="12">
+  <label for="pin">PIN</label><input id="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="current-password">
+  <div class="err" id="lerr"></div>
+  <button class="btn primary" id="go" style="width:100%;margin-top:8px">Sign in</button>
+</div>
+
+<div id="app" class="hidden">
+  <header><h1>Camporee Photos · Admin</h1><span id="who"></span><button class="btn" id="out">Sign out</button></header>
+  <main>
+    <div class="tabs"><button class="tab on" data-t="dash">Dashboard</button><button class="tab" data-t="gal">All photos</button><button class="tab" data-t="req">Requests <b id="rcount"></b></button><button class="tab" data-t="maps">Maps and aerial views</button></div>
+    <section id="dash">
+      <div class="stats" id="stats"></div>
+      <div class="bars"><b>Photos per day</b><div id="bars"></div></div>
+    </section>
+    <section id="req" class="hidden"><div id="rlist"></div></section>
+    <section id="maps" class="hidden">
+      <div class="stat" style="margin-bottom:14px">
+        <b>Add a map or aerial view</b>
+        <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">
+          <input id="mtitle" placeholder="Title, e.g. Camp site aerial view" maxlength="60" style="min-width:260px">
+          <select id="mkind"><option value="aerial">Aerial view</option><option value="map">Map</option></select>
+          <input id="mfile" type="file" accept="image/*">
+          <button class="btn primary" id="mgo">Upload</button>
+        </div>
+        <div class="muted" id="mmsg"></div>
+      </div>
+      <div id="mlist"></div>
+    </section>
+    <section id="gal" class="hidden">
+      <div class="filters">
+        <select id="fstatus"><option value="done">Visible</option><option value="hidden">Hidden</option><option value="deleted">Deleted</option></select>
+        <select id="fday"><option value="">All days</option></select>
+      </div>
+      <div class="grid" id="grid"></div>
+      <div style="text-align:center;margin:16px"><button class="btn" id="more">Load more</button></div>
+    </section>
+  </main>
+</div>
+
+<div id="modal"><div class="card">
+  <img id="mimg" alt="Camp photo">
+  <div class="info">
+    <h3 id="mname"></h3><div class="muted" id="msub"></div>
+    <p id="mcap"></p>
+    <div id="mmeta" class="muted"></div>
+    <div class="row" id="macts"></div>
+    <div class="row"><button class="btn" id="mclose">Close</button></div>
+  </div>
+</div></div>
+<div id="toast"></div>
+
+<script src="config.js"></script>
+<script>
+const C = window.PHOTOS_CONFIG;
+const $ = id => document.getElementById(id);
+const IST = "Asia/Kolkata";
+let me = null, token = null, cursor = null, cur = null;
+// per-browser device id (the token only works with the id that signed in)
+let DID=null;try{DID=sessionStorage.getItem("did");if(!DID){DID=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,"0")).join("");sessionStorage.setItem("did",DID)}}catch(e){DID="webfallback"+Math.random().toString(16).slice(2,14)}
+// sign out after 15 idle minutes
+let idle=null;const bump=()=>{clearTimeout(idle);if(token)idle=setTimeout(()=>{try{sessionStorage.removeItem("tok")}catch(e){}location.reload()},15*60*1000)};
+["click","keydown","mousemove","touchstart"].forEach(ev=>addEventListener(ev,bump,{passive:true}));
+
+function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",3500)}
+const fmt = d => d ? new Date(d).toLocaleString("en-IN",{timeZone:IST,day:"2-digit",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"}) : "";
+const can = p => me && me.perms.includes(p);
+
+async function bridge(body, auth=true){
+  const r = await fetch(C.bridgeUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(auth?{...body,token,did:DID}:{...body,did:DID})});
+  const j = await r.json();
+  if(!j.ok){
+    if(j.code==="auth"&&auth){try{sessionStorage.removeItem("tok")}catch(e){} toast("Session expired, sign in again");setTimeout(()=>location.reload(),1200)}
+    throw new Error(j.error||"Server error");
+  }
+  return j;
+}
+
+// ---------- sign-in (BSG ID + PIN, checked by the Sheet-backed bridge) ----------
+function enter(j){
+  token=j.token;me={bsgId:j.bsgId,name:j.name||j.bsgId,role:j.role,perms:j.perms||[]};
+  if(!can("photos.viewAll")){token=null;me=null;throw new Error("You don't have admin access to photos.")}
+  try{sessionStorage.setItem("tok",token)}catch(e){}
+  bump();
+  $("pin").value="";
+  $("login").classList.add("hidden");$("app").classList.remove("hidden");
+  $("who").textContent=`${me.name} · ${me.bsgId}`;
+  loadDash();loadPendingCount();
+}
+async function signIn(){
+  const id=$("bsg").value.trim().toUpperCase(), pin=$("pin").value.trim();
+  $("lerr").textContent="";
+  if(!/^BSG\d{9}$/.test(id)||!/^\d{4}$/.test(pin)){$("lerr").textContent="Enter a valid BSG ID and 4-digit PIN.";return}
+  $("go").disabled=true;
+  try{enter(await bridge({action:"login",bsgId:id,pin},false))}
+  catch(e){$("lerr").textContent=e.message||"Could not sign in."}
+  $("go").disabled=false;
+}
+$("go").onclick=signIn;
+$("pin").addEventListener("keydown",e=>{if(e.key==="Enter")signIn()});
+$("out").onclick=async()=>{try{await bridge({action:"logout"})}catch(e){}try{sessionStorage.removeItem("tok")}catch(e){}location.reload()};
+(async()=>{ // resume a session opened earlier in this tab
+  let t=null;try{t=sessionStorage.getItem("tok")}catch(e){}
+  if(!t)return;
+  token=t;
+  try{enter(await bridge({action:"me"}))}catch(e){token=null}
+})();
+
+async function loadPendingCount(){
+  try{const r=await bridge({action:"pendingCount"});const n=(r.count||0)+(r.limits||0);$("rcount").textContent=n?`(${n})`:""}catch(e){}
+}
+
+// ---------- tabs ----------
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x===b));
+  $("dash").classList.toggle("hidden",b.dataset.t!=="dash");
+  $("gal").classList.toggle("hidden",b.dataset.t!=="gal");
+  $("req").classList.toggle("hidden",b.dataset.t!=="req");
+  $("maps").classList.toggle("hidden",b.dataset.t!=="maps");
+  if(b.dataset.t==="req") loadReqs();
+  if(b.dataset.t==="maps") loadMaps();
+  if(b.dataset.t==="gal"&&!$("grid").children.length) loadGrid(true);
+});
+
+// ---------- dashboard ----------
+async function loadDash(){
+  try{
+    const r=await bridge({action:"stats",days:C.days});
+    $("stats").innerHTML=`<div class="stat"><b>${r.total}</b><small>Photos</small></div><div class="stat"><b>${r.today}</b><small>Today</small></div><div class="stat"><b>${((r.bytes||0)/1073741824).toFixed(2)} GB</b><small>Drive space used</small></div>`;
+    const mx=Math.max(1,...r.perDay.map(p=>p.n));
+    $("bars").innerHTML=r.perDay.map(p=>`<div class="bar"><span>${p.day.slice(5)}</span><i style="width:${Math.round(p.n/mx*70)}%"></i><span>${p.n}</span></div>`).join("");
+  }catch(e){toast(e.message)}
+}
+C.days.forEach(d=>{const o=document.createElement("option");o.value=d;o.textContent=d;$("fday").appendChild(o)});
+
+// ---------- gallery ----------
+const thumbCache=new Map();
+async function thumbs(ids){
+  const need=ids.filter(i=>!thumbCache.has(i));
+  for(let i=0;i<need.length;i+=12){
+    try{const r=await bridge({action:"thumbs",ids:need.slice(i,i+12),size:320});
+      Object.entries(r.images||{}).forEach(([k,v])=>thumbCache.set(k,"data:image/jpeg;base64,"+v));
+    }catch(e){toast(e.message)}
+    ids.forEach(id=>{document.querySelectorAll(`[data-id="${id}"]`).forEach(el=>{if(thumbCache.has(id))el.style.backgroundImage=`url(${thumbCache.get(id)})`})});
+  }
+  ids.forEach(id=>{document.querySelectorAll(`[data-id="${id}"]`).forEach(el=>{if(thumbCache.has(id))el.style.backgroundImage=`url(${thumbCache.get(id)})`})});
+}
+async function loadGrid(reset){
+  if(reset){$("grid").innerHTML="";cursor=null}
+  try{
+    const r=await bridge({action:"adminList",status:$("fstatus").value,day:$("fday").value||undefined,cursor:cursor===null?undefined:cursor});
+    cursor=r.next>=0?r.next:null;
+    $("more").classList.toggle("hidden",cursor===null);
+    const ids=[];
+    r.photos.forEach(p=>{
+      ids.push(p.id);
+      const c=document.createElement("div");c.className="cell";c.dataset.id=p.id;
+      c.innerHTML=`<small></small>`;c.querySelector("small").textContent=`${p.name||p.bsgId} · ${fmt(p.uploadedAt)}`;
+      c.onclick=()=>openPhoto(p);$("grid").appendChild(c);
+    });
+    thumbs(ids);
+  }catch(e){toast(e.message)}
+}
+$("fstatus").onchange=()=>loadGrid(true);$("fday").onchange=()=>loadGrid(true);$("more").onclick=()=>loadGrid(false);
+
+// ---------- maps and aerial views ----------
+async function loadMaps(){
+  let list=[];
+  try{list=(await bridge({action:"maps"})).maps}catch(e){toast(e.message)}
+  const box=$("mlist");box.innerHTML=list.length?"":'<p class="muted">No maps yet.</p>';
+  for(const m of list){
+    const el=document.createElement("div");el.className="stat";el.style.marginBottom="12px";
+    el.innerHTML='<b></b><div class="muted"></div><img style="max-width:100%;margin:8px 0;border-radius:8px" alt="map"><div class="row"></div>';
+    el.querySelector("b").textContent=m.title;
+    el.querySelector(".muted").textContent=m.kind==="aerial"?"Aerial view":"Map";
+    const del=document.createElement("button");del.className="btn danger";del.textContent="Remove";
+    del.onclick=async()=>{if(!confirm("Remove this map for everyone? The picture stays in the Deleted pics folder."))return;try{await bridge({action:"deleteMap",mapId:m.id});loadMaps()}catch(e){toast(e.message)}};
+    if(can("photos.delete")) el.querySelector(".row").appendChild(del);
+    box.appendChild(el);
+    bridge({action:"mapImage",mapId:m.id,size:1400}).then(r=>{el.querySelector("img").src="data:image/jpeg;base64,"+r.data}).catch(()=>{});
+  }
+}
+async function toJpegB64(file){
+  const bmp=await createImageBitmap(file);
+  const k=Math.min(1,2560/Math.max(bmp.width,bmp.height));
+  const c=document.createElement("canvas");c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
+  c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+  return c.toDataURL("image/jpeg",0.85).split(",")[1];
+}
+$("mgo").onclick=async()=>{
+  const f=$("mfile").files[0],t=$("mtitle").value.trim();
+  if(!t||!f){$("mmsg").textContent="Give a title and choose a picture.";return}
+  $("mgo").disabled=true;$("mmsg").textContent="Uploading…";
+  try{await bridge({action:"uploadMap",title:t,kind:$("mkind").value,data:await toJpegB64(f)});$("mmsg").textContent="Uploaded.";$("mtitle").value="";$("mfile").value="";loadMaps()}
+  catch(e){$("mmsg").textContent=e.message}
+  $("mgo").disabled=false;
+};
+
+// ---------- removal requests ----------
+async function loadReqs(){
+  let reqs=[];
+  try{reqs=(await bridge({action:"pendingRequests"})).requests}catch(e){toast(e.message)}
+  let lims=[];
+  try{lims=(await bridge({action:"limitRequests"})).requests}catch(e){}
+  $("rcount").textContent=(reqs.length+lims.length)?`(${reqs.length+lims.length})`:"";
+  const box=$("rlist");box.innerHTML=(reqs.length||lims.length)?"":'<p class="muted">No pending requests.</p>';
+  lims.forEach(q=>{
+    const el=document.createElement("div");el.className="stat";el.style.marginBottom="12px";
+    el.innerHTML='<b style="font-size:15px"></b><div class="muted"></div><p></p><div class="row"></div>';
+    el.querySelector("b").textContent=`Photo limit: ${q.name||q.bsgId} · ${q.bsgId}`;
+    el.querySelector(".muted").textContent=q.district||"";
+    el.querySelector("p").textContent=`Used ${q.used} today. Asking for ${q.extra} more (request ${q.step} of the day).`;
+    const row=el.querySelector(".row");
+    const add=(t,cls,fn)=>{const b=document.createElement("button");b.className="btn "+cls;b.textContent=t;b.onclick=fn;row.appendChild(b)};
+    if(can("photos.delete")){
+      add("Reject","",async()=>{try{await bridge({action:"resolveLimit",id:q.id,approve:false});loadReqs()}catch(e){toast(e.message)}});
+      add("Approve +"+q.extra,"",async()=>{try{await bridge({action:"resolveLimit",id:q.id,approve:true});loadReqs()}catch(e){toast(e.message)}});
+    }
+    box.appendChild(el);
+  });
+  reqs.forEach(r=>{
+    const el=document.createElement("div");el.className="stat";el.style.marginBottom="12px";
+    el.innerHTML=`<div class="grid" style="grid-template-columns:140px 1fr;align-items:center"><div class="cell" data-id="${r.photoId}"></div><div><b style="font-size:15px"></b><div class="muted"></div><p></p><div class="row"></div></div></div>`;
+    el.querySelector("b").textContent=`${r.name||r.bsgId} · ${r.bsgId}`;
+    el.querySelector(".muted").textContent=r.district||"";
+    el.querySelector("p").textContent="Reason: "+(r.reason||"");
+    const row=el.querySelector(".row");
+    const add=(t,cls,fn)=>{const b=document.createElement("button");b.className="btn "+cls;b.textContent=t;b.onclick=fn;row.appendChild(b)};
+    if(can("photos.delete")){
+      add("Reject","",async()=>{try{await bridge({action:"resolveRequest",photoId:r.photoId,approve:false});loadReqs()}catch(e){toast(e.message)}});
+      add("Approve and delete","danger",async()=>{try{await bridge({action:"resolveRequest",photoId:r.photoId,approve:true});loadReqs();loadDash()}catch(e){toast(e.message)}});
+    }
+    box.appendChild(el);
+  });
+  thumbs(reqs.map(r=>r.photoId));
+}
+
+// ---------- details + actions ----------
+async function openPhoto(p){
+  cur=p;
+  $("modal").classList.add("on");
+  $("mimg").removeAttribute("src");
+  $("mname").textContent=`${p.no?p.no+" · ":""}${p.name||p.bsgId} · ${p.bsgId}`;
+  $("msub").textContent=`${p.district||""} · ${fmt(p.uploadedAt)} · ${p.source||""}${p.location?" · "+p.location:""}`;
+  $("mcap").textContent=p.caption?`Caption: ${p.caption}`:"";
+  $("mmeta").textContent="IP / device: loading…";
+  const acts=$("macts");acts.innerHTML="";
+  const add=(t,cls,fn)=>{const b=document.createElement("button");b.className="btn "+cls;b.textContent=t;b.onclick=fn;acts.appendChild(b)};
+  add("Download","",()=>{if(!$("mimg").src)return;const a=document.createElement("a");a.href=$("mimg").src;a.download=`Camporee_${p.no||""}_${p.bsgId}_${p.day||""}_${p.id.slice(0,6)}.jpg`;a.click();bridge({action:"logDownload",photoId:p.id,device:"admin web",network:"web"}).catch(()=>{})});
+  if(p.status==="done"){add("Hide","",()=>act("hide"));if(can("photos.delete"))add("Delete","danger",()=>act("delete"))}
+  if(p.status==="hidden"){add("Unhide","",()=>act("unhide"));if(can("photos.delete"))add("Delete","danger",()=>act("delete"))}
+  if(p.status==="deleted"&&can("photos.delete"))add("Restore","",()=>act("restore"));
+  try{const d=await bridge({action:"meta",photoId:p.id});
+    $("mmeta").textContent=`IP: ${d.ip||"?"} (${d.network||"?"})\nDevice: ${d.device||"?"} · app ${d.app||"?"}\nLikes: ${p.likeCount||0}`;
+    $("mmeta").style.whiteSpace="pre-line";
+  }catch(e){$("mmeta").textContent="IP / device: not available"}
+  if(me&&me.role==="main_admin"){
+    try{const d=await bridge({action:"photoDownloads",photoId:p.id});
+      const lines=d.items.map(x=>`${x.kind==="download"?"Downloaded":"Opened"} ${x.at} · ${x.byName||x.byId} (${x.byId}, ${x.byDistrict||"-"}) · ${x.mode} · IP ${x.ip||"?"} · ${x.device||"?"}`);
+      $("mmeta").textContent+="\n\nDownloads and views (Main Admin only):\n"+(lines.join("\n")||"none yet");
+    }catch(e){}
+  }
+  try{const r=await bridge({action:"image",photoId:p.id,size:1600});$("mimg").src="data:image/jpeg;base64,"+r.data}catch(e){toast(e.message)}
+}
+$("mclose").onclick=()=>$("modal").classList.remove("on");
+async function act(kind){
+  const p=cur;
+  try{
+    if(kind==="hide"||kind==="unhide"){
+      await bridge({action:"hidePhoto",photoId:p.id,hidden:kind==="hide"});
+    }else if(kind==="delete"){
+      const reason=prompt("Reason for deleting (optional). The Drive file goes to Drive's bin for 30 days.");
+      if(reason===null)return;
+      await bridge({action:"deletePhoto",photoId:p.id,reason});
+    }else if(kind==="restore"){
+      await bridge({action:"restorePhoto",photoId:p.id});
+    }
+    toast("Done");$("modal").classList.remove("on");loadGrid(true);loadDash();loadPendingCount();
+  }catch(e){toast(e.message||"Action failed")}
+}
+</script>
+<p style="text-align:center;font-size:12px;margin:24px"><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Use</a> · <a href="delete-data.html">Data deletion</a></p>
+</body>
+</html>
