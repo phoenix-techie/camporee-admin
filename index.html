@@ -67,12 +67,13 @@ main{max-width:1200px;margin:0 auto;padding:20px}
 <div id="app" class="hidden">
   <header><h1>Camporee Photos · Admin</h1><span id="who"></span><button class="btn" id="out">Sign out</button></header>
   <main>
-    <div class="tabs"><button class="tab on" data-t="dash">Dashboard</button><button class="tab" data-t="gal">All photos</button><button class="tab" data-t="req">Requests <b id="rcount"></b></button><button class="tab" data-t="maps">Maps and aerial views</button></div>
+    <div class="tabs"><button class="tab on" data-t="dash">Dashboard</button><button class="tab" data-t="gal">All photos</button><button class="tab" data-t="req">Requests <b id="rcount"></b></button><button class="tab" data-t="maps">Maps and aerial views</button><button class="tab" data-t="rev">Camp reviews</button></div>
     <section id="dash">
       <div class="stats" id="stats"></div>
       <div class="bars"><b>Photos per day</b><div id="bars"></div></div>
     </section>
     <section id="req" class="hidden"><div id="rlist"></div></section>
+    <section id="rev" class="hidden"><p class="muted" id="rsum"></p><div id="revlist"></div></section>
     <section id="maps" class="hidden">
       <div class="stat" style="margin-bottom:14px">
         <b>Add a map or aerial view</b>
@@ -176,8 +177,10 @@ document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
   $("gal").classList.toggle("hidden",b.dataset.t!=="gal");
   $("req").classList.toggle("hidden",b.dataset.t!=="req");
   $("maps").classList.toggle("hidden",b.dataset.t!=="maps");
+  $("rev").classList.toggle("hidden",b.dataset.t!=="rev");
   if(b.dataset.t==="req") loadReqs();
   if(b.dataset.t==="maps") loadMaps();
+  if(b.dataset.t==="rev") loadReviews();
   if(b.dataset.t==="gal"&&!$("grid").children.length) loadGrid(true);
 });
 
@@ -221,6 +224,26 @@ async function loadGrid(reset){
   }catch(e){toast(e.message)}
 }
 $("fstatus").onchange=()=>loadGrid(true);$("fday").onchange=()=>loadGrid(true);$("more").onclick=()=>loadGrid(false);
+
+// ---------- camp reviews ----------
+async function loadReviews(){
+  let r={reviews:[],count:0,average:0};
+  try{r=await bridge({action:"reviews"})}catch(e){toast(e.message)}
+  $("rsum").textContent=r.count+" reviews, average "+r.average+" of 5";
+  const box=$("revlist");box.innerHTML=r.reviews.length?"":'<p class="muted">No reviews yet.</p>';
+  for(const v of r.reviews){
+    const el=document.createElement("div");el.className="stat";el.style.marginBottom="10px";
+    el.innerHTML='<b></b> <span class="st"></span><div class="cm"></div><div class="muted who"></div><div class="row"></div>';
+    el.querySelector("b").textContent=v.topic;
+    el.querySelector(".st").textContent="\u2605".repeat(v.rating)+"\u2606".repeat(5-v.rating);
+    el.querySelector(".cm").textContent=v.comment;
+    el.querySelector(".who").textContent=v.name+" · "+v.district+" · "+v.bsgId+" · "+v.time+(v.status==="done"?" · handled":"");
+    if(can("photos.delete")){const b=document.createElement("button");b.className="btn";b.textContent=v.status==="done"?"Mark open":"Mark handled";
+      b.onclick=async()=>{try{await bridge({action:"resolveReview",id:v.id,done:v.status!=="done"});loadReviews()}catch(e){toast(e.message)}};
+      el.querySelector(".row").appendChild(b);}
+    box.appendChild(el);
+  }
+}
 
 // ---------- maps and aerial views ----------
 async function loadMaps(){
