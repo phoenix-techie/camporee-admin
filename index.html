@@ -251,13 +251,18 @@ let CERT_TPL=null;
 function certFill(s,c){return String(s||"").replace(/\{(\w+)\}/g,(m,k)=>({name:c.name,bsgId:c.bsgId,district:c.district||"—",no:c.no,date:c.day,org:CERT_TPL.certOrg,event:CERT_TPL.certEvent,dates:CERT_TPL.certDates,venue:CERT_TPL.certVenue})[k]??m)}
 function showCert(c){
   const k=c.type==="Adventure"?"Adventure":"Participation",T=CERT_TPL,v=$("certview");
-  v.innerHTML='<div class="bar"><button class="btn" id="cprint">Print or save as PDF</button><button class="btn" id="cclose">Close</button></div><div class="cert"><h3></h3><h1></h1><p class="t"></p><div class="no"></div><div class="sg"><div></div><div></div></div></div>';
+  v.innerHTML='<div class="bar"><button class="btn" id="cprint">Print or save as PDF</button><button class="btn" id="cphoto">Change photo</button><input type="file" id="cpfile" accept="image/*" class="hidden"><button class="btn" id="cclose">Close</button><span class="muted" id="cpmsg"></span></div><div class="cert"><img id="cpimg" class="hidden" alt="" style="float:right;width:130px;height:160px;object-fit:cover;border:2px solid #1b3a6b"><h3></h3><h1></h1><p class="t"></p><div class="no"></div><div class="sg"><div></div><div></div></div></div>';
   v.querySelector("h3").textContent=certFill(T.certOrg+" · "+T.certEvent,c);
   v.querySelector("h1").textContent=T["cert"+k+"Title"];
   v.querySelector("p.t").textContent=certFill(T["cert"+k+"Text"],c);
   v.querySelector(".no").textContent="Certificate No. "+c.no+" · Issued "+c.day;
   const sg=v.querySelectorAll(".sg div");sg[0].textContent=T.certSignLeft;sg[1].textContent=T.certSignRight;
   v.classList.remove("hidden");
+  const loadPh=()=>bridge({action:"certImage",no:c.no}).then(x=>{const im=$("cpimg");im.src="data:image/jpeg;base64,"+x.data;im.classList.remove("hidden")}).catch(()=>{});
+  if(c.hasPhoto)loadPh();
+  $("cphoto").onclick=()=>$("cpfile").click();
+  $("cpfile").onchange=async()=>{const f=$("cpfile").files[0];if(!f)return;$("cpmsg").textContent="Uploading...";
+    try{const r=await bridge({action:"certPhoto",no:c.no,data:await toJpegB64(f,900)});c.hasPhoto=true;$("cpmsg").textContent="Photo saved.";await loadPh();loadCerts()}catch(e){$("cpmsg").textContent=e.message}};
   $("cprint").onclick=()=>window.print();$("cclose").onclick=()=>v.classList.add("hidden");
 }
 async function loadCerts(){
@@ -300,7 +305,7 @@ async function loadReviews(){
     el.querySelector("b").textContent=v.kind+": "+v.topic;
     el.querySelector(".st").textContent=v.rating?"\u2605".repeat(v.rating)+"\u2606".repeat(5-v.rating):"";
     el.querySelector(".cm").textContent=v.comment;
-    el.querySelector(".who").textContent=v.name+" · "+v.district+" · "+v.bsgId+" · "+v.time+(v.status==="done"?" · handled":" · open");
+    el.querySelector(".who").textContent=v.name+" · "+v.district+" · "+v.bsgId+(v.phone?" · phone "+v.phone:"")+" · "+v.time+(v.status==="done"?" · handled":" · open");
     el.querySelector(".ans").textContent=v.response?"Answer: "+v.response:"";
     if(v.hasPhoto) bridge({action:"reviewImage",id:v.id,size:1400}).then(x=>{const im=el.querySelector(".ph");im.src="data:image/jpeg;base64,"+x.data;im.style.display="block"}).catch(()=>{});
     if(can("photos.delete")){
@@ -332,9 +337,9 @@ async function loadMaps(){
     bridge({action:"mapImage",mapId:m.id,size:1400}).then(r=>{el.querySelector("img").src="data:image/jpeg;base64,"+r.data}).catch(()=>{});
   }
 }
-async function toJpegB64(file){
+async function toJpegB64(file,max){
   const bmp=await createImageBitmap(file);
-  const k=Math.min(1,2560/Math.max(bmp.width,bmp.height));
+  const k=Math.min(1,(max||2560)/Math.max(bmp.width,bmp.height));
   const c=document.createElement("canvas");c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);
   c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
   return c.toDataURL("image/jpeg",0.85).split(",")[1];
