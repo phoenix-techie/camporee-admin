@@ -67,7 +67,7 @@ main{max-width:1200px;margin:0 auto;padding:20px}
 <div id="app" class="hidden">
   <header><h1>Camporee Photos · Admin</h1><span id="who"></span><button class="btn" id="out">Sign out</button></header>
   <main>
-    <div class="tabs"><button class="tab on" data-t="dash">Dashboard</button><button class="tab" data-t="gal">All photos</button><button class="tab" data-t="req">Requests <b id="rcount"></b></button><button class="tab" data-t="maps">Maps and aerial views</button><button class="tab" data-t="rev">Camp reviews</button></div>
+    <div class="tabs"><button class="tab on" data-t="dash">Dashboard</button><button class="tab" data-t="gal">All photos</button><button class="tab" data-t="req">Requests <b id="rcount"></b></button><button class="tab" data-t="maps">Maps and aerial views</button><button class="tab" data-t="rev">Reviews and complaints <b id="revcount"></b></button></div>
     <section id="dash">
       <div class="stats" id="stats"></div>
       <div class="bars"><b>Photos per day</b><div id="bars"></div></div>
@@ -225,22 +225,29 @@ async function loadGrid(reset){
 }
 $("fstatus").onchange=()=>loadGrid(true);$("fday").onchange=()=>loadGrid(true);$("more").onclick=()=>loadGrid(false);
 
-// ---------- camp reviews ----------
+// ---------- reviews and complaints ----------
 async function loadReviews(){
-  let r={reviews:[],count:0,average:0};
+  let r={reviews:[],count:0,open:0,average:0};
   try{r=await bridge({action:"reviews"})}catch(e){toast(e.message)}
-  $("rsum").textContent=r.count+" reviews, average "+r.average+" of 5";
-  const box=$("revlist");box.innerHTML=r.reviews.length?"":'<p class="muted">No reviews yet.</p>';
+  $("rsum").textContent=r.count+" in all, "+r.open+" open, average rating "+r.average+" of 5";
+  const box=$("revlist");box.innerHTML=r.reviews.length?"":'<p class="muted">Nothing yet.</p>';
   for(const v of r.reviews){
     const el=document.createElement("div");el.className="stat";el.style.marginBottom="10px";
-    el.innerHTML='<b></b> <span class="st"></span><div class="cm"></div><div class="muted who"></div><div class="row"></div>';
-    el.querySelector("b").textContent=v.topic;
-    el.querySelector(".st").textContent="\u2605".repeat(v.rating)+"\u2606".repeat(5-v.rating);
+    el.innerHTML='<b></b> <span class="st"></span><div class="cm"></div><img class="ph" style="display:none;max-width:100%;margin:8px 0;border-radius:8px" alt="photo"><div class="muted who"></div><div class="ans"></div><div class="row"></div>';
+    el.querySelector("b").textContent=v.kind+": "+v.topic;
+    el.querySelector(".st").textContent=v.rating?"\u2605".repeat(v.rating)+"\u2606".repeat(5-v.rating):"";
     el.querySelector(".cm").textContent=v.comment;
-    el.querySelector(".who").textContent=v.name+" · "+v.district+" · "+v.bsgId+" · "+v.time+(v.status==="done"?" · handled":"");
-    if(can("photos.delete")){const b=document.createElement("button");b.className="btn";b.textContent=v.status==="done"?"Mark open":"Mark handled";
-      b.onclick=async()=>{try{await bridge({action:"resolveReview",id:v.id,done:v.status!=="done"});loadReviews()}catch(e){toast(e.message)}};
-      el.querySelector(".row").appendChild(b);}
+    el.querySelector(".who").textContent=v.name+" · "+v.district+" · "+v.bsgId+" · "+v.time+(v.status==="done"?" · handled":" · open");
+    el.querySelector(".ans").textContent=v.response?"Answer: "+v.response:"";
+    if(v.hasPhoto) bridge({action:"reviewImage",id:v.id,size:1400}).then(x=>{const im=el.querySelector(".ph");im.src="data:image/jpeg;base64,"+x.data;im.style.display="block"}).catch(()=>{});
+    if(can("photos.delete")){
+      const a=document.createElement("button");a.className="btn";a.textContent=v.response?"Change the answer":"Answer";
+      a.onclick=async()=>{const txt=prompt("Your answer (the person will see it). Leave empty to only mark as handled.",v.response||"");if(txt===null)return;try{await bridge({action:"respondReview",id:v.id,response:txt});loadReviews()}catch(e){toast(e.message)}};
+      el.querySelector(".row").appendChild(a);
+      if(v.status==="done"){const o=document.createElement("button");o.className="btn";o.textContent="Mark open";
+        o.onclick=async()=>{try{await bridge({action:"respondReview",id:v.id,response:v.response||"",reopen:true});loadReviews()}catch(e){toast(e.message)}};
+        el.querySelector(".row").appendChild(o);}
+    }
     box.appendChild(el);
   }
 }
