@@ -51,6 +51,12 @@ main{max-width:1200px;margin:0 auto;padding:20px}
 .muted{color:var(--muted)}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 .hidden{display:none!important}
+#certview{position:fixed;inset:0;background:#fff;z-index:50;overflow:auto;padding:16px}
+#certview .bar{display:flex;gap:8px;margin-bottom:12px}
+.cert{width:1000px;max-width:100%;margin:0 auto;border:10px double #1b3a6b;padding:48px 56px;text-align:center;font-family:Georgia,serif;color:#1b3a6b;background:#fffdf6;box-sizing:border-box}
+.cert h3{margin:0;font-size:20px;letter-spacing:2px;text-transform:uppercase}.cert h1{font-size:44px;margin:18px 0}.cert p.t{font-size:22px;line-height:1.6;color:#222}
+.cert .no{font-size:13px;color:#555;margin-top:24px}.cert .sg{display:flex;justify-content:space-between;margin-top:70px;font-size:15px;color:#222}.cert .sg div{border-top:1px solid #333;padding-top:6px;min-width:220px}
+@media print{body>*:not(#certview){display:none!important}#certview{position:static;padding:0}#certview .bar{display:none}@page{size:A4 landscape;margin:10mm}}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1b1f2a;color:#fff;padding:10px 16px;border-radius:10px;display:none}
 </style>
 </head>
@@ -67,12 +73,25 @@ main{max-width:1200px;margin:0 auto;padding:20px}
 <div id="app" class="hidden">
   <header><h1>Camporee Photos · Admin</h1><span id="who"></span><button class="btn" id="out">Sign out</button></header>
   <main>
-    <div class="tabs"><button class="tab on" data-t="dash">Dashboard</button><button class="tab" data-t="gal">All photos</button><button class="tab" data-t="req">Requests <b id="rcount"></b></button><button class="tab" data-t="maps">Maps and aerial views</button><button class="tab" data-t="rev">Reviews and complaints <b id="revcount"></b></button></div>
+    <div class="tabs"><button class="tab on" data-t="dash">Dashboard</button><button class="tab" data-t="gal">All photos</button><button class="tab" data-t="req">Requests <b id="rcount"></b></button><button class="tab" data-t="maps">Maps and aerial views</button><button class="tab" data-t="cert">Certificate issue</button><button class="tab" data-t="rev">Reviews and complaints <b id="revcount"></b></button></div>
     <section id="dash">
       <div class="stats" id="stats"></div>
       <div class="bars"><b>Photos per day</b><div id="bars"></div></div>
     </section>
     <section id="req" class="hidden"><div id="rlist"></div></section>
+    <section id="cert" class="hidden">
+      <div class="stat" style="margin-bottom:12px">
+        <b>Issue a certificate</b>
+        <div class="row" style="margin:8px 0"><label><input type="radio" name="ctype" value="Adventure" checked> Adventure certificate</label> &nbsp; <label><input type="radio" name="ctype" value="Participation"> Participation certificate</label></div>
+        <div class="row"><input id="cid" placeholder="BSG ID, e.g. BSG123456789" style="padding:8px;min-width:230px"> <button class="btn" id="cfind">Find</button></div>
+        <p class="muted" id="cinfo"></p>
+        <p class="muted" style="margin:6px 0 2px">Name and district as they will print. Change them if they are wrong or the district has changed.</p><div class="row" id="cmanual"><input id="cname" placeholder="Name on the certificate" style="padding:8px;min-width:230px"> <input id="cdist" placeholder="District" style="padding:8px"></div>
+        <div class="row" style="margin-top:8px"><button class="btn" id="cissue">Issue and open certificate</button></div>
+      </div>
+      <p class="muted" id="csum"></p>
+      <div id="clist"></div>
+    </section>
+    <div id="certview" class="hidden"></div>
     <section id="rev" class="hidden"><p class="muted" id="rsum"></p><div id="revlist"></div></section>
     <section id="maps" class="hidden">
       <div class="stat" style="margin-bottom:14px">
@@ -178,9 +197,11 @@ document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
   $("req").classList.toggle("hidden",b.dataset.t!=="req");
   $("maps").classList.toggle("hidden",b.dataset.t!=="maps");
   $("rev").classList.toggle("hidden",b.dataset.t!=="rev");
+  $("cert").classList.toggle("hidden",b.dataset.t!=="cert");
   if(b.dataset.t==="req") loadReqs();
   if(b.dataset.t==="maps") loadMaps();
   if(b.dataset.t==="rev") loadReviews();
+  if(b.dataset.t==="cert") loadCerts();
   if(b.dataset.t==="gal"&&!$("grid").children.length) loadGrid(true);
 });
 
@@ -224,6 +245,48 @@ async function loadGrid(reset){
   }catch(e){toast(e.message)}
 }
 $("fstatus").onchange=()=>loadGrid(true);$("fday").onchange=()=>loadGrid(true);$("more").onclick=()=>loadGrid(false);
+
+// ---------- certificate issue ----------
+let CERT_TPL=null;
+function certFill(s,c){return String(s||"").replace(/\{(\w+)\}/g,(m,k)=>({name:c.name,bsgId:c.bsgId,district:c.district||"—",no:c.no,date:c.day,org:CERT_TPL.certOrg,event:CERT_TPL.certEvent,dates:CERT_TPL.certDates,venue:CERT_TPL.certVenue})[k]??m)}
+function showCert(c){
+  const k=c.type==="Adventure"?"Adventure":"Participation",T=CERT_TPL,v=$("certview");
+  v.innerHTML='<div class="bar"><button class="btn" id="cprint">Print or save as PDF</button><button class="btn" id="cclose">Close</button></div><div class="cert"><h3></h3><h1></h1><p class="t"></p><div class="no"></div><div class="sg"><div></div><div></div></div></div>';
+  v.querySelector("h3").textContent=certFill(T.certOrg+" · "+T.certEvent,c);
+  v.querySelector("h1").textContent=T["cert"+k+"Title"];
+  v.querySelector("p.t").textContent=certFill(T["cert"+k+"Text"],c);
+  v.querySelector(".no").textContent="Certificate No. "+c.no+" · Issued "+c.day;
+  const sg=v.querySelectorAll(".sg div");sg[0].textContent=T.certSignLeft;sg[1].textContent=T.certSignRight;
+  v.classList.remove("hidden");
+  $("cprint").onclick=()=>window.print();$("cclose").onclick=()=>v.classList.add("hidden");
+}
+async function loadCerts(){
+  let r={certificates:[],count:0,adventure:0,participation:0};
+  try{r=await bridge({action:"certificates"});CERT_TPL=r.template}catch(e){toast(e.message)}
+  $("csum").textContent=r.count+" issued: "+r.adventure+" Adventure, "+r.participation+" Participation. The wording can be changed in the Config tab of the Sheet.";
+  const box=$("clist");box.innerHTML=r.certificates.length?"":'<p class="muted">None issued yet.</p>';
+  for(const c of r.certificates){
+    const el=document.createElement("div");el.className="stat";el.style.marginBottom="8px";
+    el.innerHTML='<b></b><div class="muted"></div><div class="row"></div>';
+    el.querySelector("b").textContent=c.no+" · "+c.type;
+    el.querySelector(".muted").textContent=c.name+" · "+(c.district||"")+" · "+c.bsgId+" · "+c.day;
+    const b=document.createElement("button");b.className="btn";b.textContent="Open again";b.onclick=()=>showCert(c);
+    el.querySelector(".row").appendChild(b);box.appendChild(el);
+  }
+}
+$("cfind").onclick=async()=>{
+  const id=$("cid").value.trim().toUpperCase();$("cinfo").textContent="";$("cname").value="";$("cdist").value="";
+  if(!id)return;
+  try{const r=await bridge({action:"certLookup",bsgId:id});CERT_TPL=r.template;
+    if(r.found){$("cname").value=r.person.name;$("cdist").value=r.person.district;$("cinfo").textContent="Main list: "+r.person.name+" · "+r.person.district+(r.person.type?" · "+r.person.type:"")+(r.issued.length?" · already issued: "+r.issued.map(x=>x.type+(x.district?" ("+x.district+")":"")).join(", "):"")}
+    else{$("cinfo").textContent="Not in the main camp list. Type the name and district to issue it anyway."}
+  }catch(e){toast(e.message)}
+};
+$("cissue").onclick=async()=>{
+  const id=$("cid").value.trim().toUpperCase(),type=document.querySelector('input[name=ctype]:checked').value;
+  if(!id){toast("Enter a BSG ID");return}
+  try{const r=await bridge({action:"issueCert",bsgId:id,type:type,name:$("cname").value,district:$("cdist").value});CERT_TPL=r.template;showCert(r.certificate);if(r.corrected)toast("Corrected. The same certificate number now shows the new details.");else if(r.again)toast("Already issued. Opening the same certificate.");loadCerts()}catch(e){toast(e.message)}
+};
 
 // ---------- reviews and complaints ----------
 async function loadReviews(){
