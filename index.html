@@ -74,7 +74,7 @@ main{max-width:1200px;margin:0 auto;padding:20px}
 <div id="app" class="hidden">
   <header><img src="logo.png" alt="" style="height:38px"><h1>KSBSG Camporee 2K26 · Admin</h1><span id="who"></span><button class="btn" id="out">Sign out</button></header>
   <main>
-    <div class="tabs"><button class="tab on" data-t="dash">Dashboard</button><button class="tab" data-t="gal">All photos</button><button class="tab" data-t="req">Requests <b id="rcount"></b></button><button class="tab" data-t="maps">Maps and aerial views</button><button class="tab" data-t="cert">Certificate issue</button><button class="tab" data-t="acc" id="acctab">Access</button><button class="tab" data-t="rev">Reviews and complaints <b id="revcount"></b></button></div>
+    <div class="tabs"><button class="tab on" data-t="dash">Dashboard</button><button class="tab" data-t="gal">All photos</button><button class="tab" data-t="req">Requests <b id="rcount"></b></button><button class="tab" data-t="maps">Maps and aerial views</button><button class="tab" data-t="cert">Certificate issue</button><button class="tab" data-t="acc" id="acctab">Access</button><button class="tab" data-t="rev" id="revtab">Reviews and complaints <b id="revcount"></b></button></div>
     <section id="dash">
       <div class="stats" id="stats"></div>
       <div class="bars"><b>Photos per day</b><div id="bars"></div></div>
@@ -168,6 +168,7 @@ async function bridge(body, auth=true){
 function enter(j){
   token=j.token;me={bsgId:j.bsgId,name:j.name||j.bsgId,role:j.role,perms:j.perms||[]};
   $("acctab").classList.toggle("hidden",j.role!=="main_admin");
+  $("revtab").classList.toggle("hidden",j.role!=="main_admin");
   if(!can("photos.viewAll")){token=null;me=null;throw new Error("You don't have admin access to photos.")}
   try{sessionStorage.setItem("tok",token)}catch(e){}
   bump();
@@ -350,17 +351,17 @@ async function loadReviews(){
     el.querySelector("b").textContent=v.kind+": "+v.topic;
     el.querySelector(".st").textContent=v.rating?"\u2605".repeat(v.rating)+"\u2606".repeat(5-v.rating):"";
     el.querySelector(".cm").textContent=v.comment;
-    el.querySelector(".who").textContent=v.name+" · "+v.district+" · "+v.bsgId+(v.phone?" · phone "+v.phone:"")+" · "+v.time+(v.status==="done"?" · handled":" · open");
+    el.querySelector(".who").textContent=(v.bsgId?v.name+" · "+v.district+" · "+v.bsgId+(v.phone?" · phone "+v.phone:""):"Anonymous")+" · "+v.time+(v.status==="done"?" · handled":" · open");
     el.querySelector(".ans").textContent=v.response?"Answer: "+v.response:"";
     if(v.hasPhoto) bridge({action:"reviewImage",id:v.id,size:1400}).then(x=>{const im=el.querySelector(".ph");im.src="data:image/jpeg;base64,"+x.data;im.style.display="block"}).catch(()=>{});
-    if(can("photos.delete")&&/^Certificate/.test(v.topic)){
+    if(v.bsgId&&/^Certificate/.test(v.topic)){
       const cb=document.createElement("button");cb.className="btn";cb.textContent="Open in Certificate issue";
       cb.onclick=()=>{document.querySelector('.tab[data-t="cert"]').click();$("cid").value=v.bsgId;$("cfind").click()};
       el.querySelector(".row").appendChild(cb);
     }
-    if(can("photos.delete")){
-      const a=document.createElement("button");a.className="btn";a.textContent=v.response?"Change the answer":"Answer";
-      a.onclick=async()=>{const txt=prompt("Your answer (the person will see it). Leave empty to only mark as handled.",v.response||"");if(txt===null)return;try{await bridge({action:"respondReview",id:v.id,response:txt});loadReviews()}catch(e){toast(e.message)}};
+    {
+      const a=document.createElement("button");a.className="btn";a.textContent=!v.bsgId?"Mark as handled":v.response?"Change the answer":"Answer";
+      a.onclick=async()=>{const txt=!v.bsgId?"":prompt("Your answer (the person will see it). Leave empty to only mark as handled.",v.response||"");if(txt===null)return;try{await bridge({action:"respondReview",id:v.id,response:txt});loadReviews()}catch(e){toast(e.message)}};
       el.querySelector(".row").appendChild(a);
       if(v.status==="done"){const o=document.createElement("button");o.className="btn";o.textContent="Mark open";
         o.onclick=async()=>{try{await bridge({action:"respondReview",id:v.id,response:v.response||"",reopen:true});loadReviews()}catch(e){toast(e.message)}};
