@@ -99,7 +99,7 @@ main{max-width:1200px;margin:0 auto;padding:20px}
         <div class="row" style="margin-top:8px"><input id="abid" placeholder="BSG ID" style="padding:8px"> <input id="abname" placeholder="Name" style="padding:8px"> <input id="abdist" placeholder="District" style="padding:8px">
         <select id="abrole" style="padding:8px"></select> <button class="btn" id="abadd">Add</button></div>
         <p class="muted">New people start with PIN 0000 and must change it at their first sign-in.</p></div>
-      <div class="row" style="margin-bottom:8px"><input id="abq" placeholder="Search name, BSG ID or district" style="padding:8px;min-width:260px"> <span class="muted" id="abcount"></span></div>
+      <div class="row" style="margin-bottom:8px"><input id="abq" placeholder="Search name, BSG ID or district" style="padding:8px;min-width:260px"> <select id="abftype" style="padding:8px"><option value="">All registration types</option></select> <select id="abfdist" style="padding:8px"><option value="">All districts</option></select> <select id="abfrole" style="padding:8px"><option value="">All roles</option></select> <span class="muted" id="abcount"></span></div>
       <div id="ablist"></div>
     </section>
     <section id="rev" class="hidden"><p class="muted" id="rsum"></p><div id="revlist"></div></section>
@@ -268,16 +268,23 @@ $("fstatus").onchange=()=>loadGrid(true);$("fday").onchange=()=>loadGrid(true);$
 
 // ---------- access (Main Admin only) ----------
 let ACC=[];
+function fillFilter(id,label,values){
+  const s=$(id),keep=s.value;s.innerHTML="";
+  s.add(new Option(label,""));[...new Set(values)].sort().forEach(v=>s.add(new Option(v,v)));
+  s.value=keep;if(s.selectedIndex<0)s.value="";
+}
 function drawAccess(){
   const q=$("abq").value.trim().toLowerCase();
-  const rows=ACC.filter(o=>!q||(o.name+" "+o.bsgId+" "+o.district+" "+o.role).toLowerCase().includes(q)).slice(0,200);
-  $("abcount").textContent=rows.length+" shown of "+ACC.length+" · "+ACC.filter(o=>!o.active).length+" switched off";
+  const ft=$("abftype").value,fd=$("abfdist").value,fr=$("abfrole").value;
+  const match=ACC.filter(o=>(!q||(o.name+" "+o.bsgId+" "+o.district+" "+o.role+" "+(o.type||"")).toLowerCase().includes(q))&&(!ft||(o.type||"(none)")===ft)&&(!fd||o.district===fd)&&(!fr||o.role===fr));
+  const rows=match.slice(0,200);
+  $("abcount").textContent=match.length+" match, "+rows.length+" shown, of "+ACC.length+" · "+ACC.filter(o=>!o.active).length+" switched off";
   const box=$("ablist");box.innerHTML="";
   for(const o of rows){
     const el=document.createElement("div");el.className="stat";el.style.marginBottom="6px";
     el.innerHTML='<b></b><div class="muted"></div><div class="row"></div>';
     el.querySelector("b").textContent=o.name+(o.active?"":" · SWITCHED OFF");
-    el.querySelector(".muted").textContent=o.bsgId+" · "+o.district+" · "+o.role+(o.started?" · has signed in":" · not signed in yet")+(o.phone?" · "+o.phone:"");
+    el.querySelector(".muted").textContent=o.bsgId+" · "+o.district+" · "+(o.type||"no type")+" · "+o.role+(o.started?" · has signed in":" · not signed in yet")+(o.phone?" · "+o.phone:"");
     const r=el.querySelector(".row");
     if(o.role!=="main_admin"){
       const t=document.createElement("button");t.className="btn";t.textContent=o.active?"Switch off":"Switch on";
@@ -295,9 +302,13 @@ function drawAccess(){
 }
 async function loadAccess(){
   try{const r=await bridge({action:"officials"});ACC=r.officials;
+    fillFilter("abftype","All registration types",ACC.map(o=>o.type||"(none)"));
+    fillFilter("abfdist","All districts",ACC.map(o=>o.district).filter(Boolean));
+    fillFilter("abfrole","All roles",ACC.map(o=>o.role));
     $("abrole").innerHTML=r.roles.map(x=>'<option>'+x+'</option>').join("");drawAccess()}catch(e){toast(e.message)}
 }
 $("abq").oninput=drawAccess;
+["abftype","abfdist","abfrole"].forEach(i=>$(i).onchange=drawAccess);
 $("abadd").onclick=async()=>{
   try{await bridge({action:"addOfficial",bsgId:$("abid").value.trim().toUpperCase(),name:$("abname").value,district:$("abdist").value,role:$("abrole").value});
     $("abid").value="";$("abname").value="";$("abdist").value="";toast("Saved.");loadAccess()}catch(e){toast(e.message)}
