@@ -78,6 +78,7 @@ main{max-width:1200px;margin:0 auto;padding:20px}
     <section id="dash">
       <div class="stats" id="stats"></div>
       <div class="bars"><b>Photos per day</b><div id="bars"></div></div>
+      <div class="bars"><b id="upcount">Who uploaded</b><div id="uplist" style="max-height:420px;overflow:auto"></div></div>
     </section>
     <section id="req" class="hidden"><div id="rlist"></div></section>
     <section id="cert" class="hidden">
@@ -168,7 +169,9 @@ async function bridge(body, auth=true){
 function enter(j){
   token=j.token;me={bsgId:j.bsgId,name:j.name||j.bsgId,role:j.role,perms:j.perms||[]};
   $("acctab").classList.toggle("hidden",j.role!=="main_admin");
-  $("revtab").classList.toggle("hidden",j.role!=="main_admin");
+  const so=j.role==="state_official";
+  $("revtab").classList.toggle("hidden",j.role!=="main_admin"&&!so);
+  if(so){$("revtab").firstChild.textContent="Feedback ";document.querySelectorAll('.tab[data-t="req"],.tab[data-t="maps"],.tab[data-t="cert"]').forEach(x=>x.classList.add("hidden"));$("fstatus")&&$("fstatus").classList.add("hidden")}
   if(!can("photos.viewAll")){token=null;me=null;throw new Error("You don't have admin access to photos.")}
   try{sessionStorage.setItem("tok",token)}catch(e){}
   bump();
@@ -225,6 +228,9 @@ async function loadDash(){
     $("stats").innerHTML=`<div class="stat"><b>${r.total}</b><small>Photos</small></div><div class="stat"><b>${r.today}</b><small>Today</small></div><div class="stat"><b>${((r.bytes||0)/1073741824).toFixed(2)} GB</b><small>Drive space used</small></div>`;
     const mx=Math.max(1,...r.perDay.map(p=>p.n));
     $("bars").innerHTML=r.perDay.map(p=>`<div class="bar"><span>${p.day.slice(5)}</span><i style="width:${Math.round(p.n/mx*70)}%"></i><span>${p.n}</span></div>`).join("");
+    $("upcount").textContent=`Who uploaded (${r.uploaders||0} people)`;
+    const ul=$("uplist");ul.innerHTML="";
+    (r.byUser||[]).forEach(u=>{const d=document.createElement("div");d.textContent=`${u.name||u.bsgId} · ${u.district||"-"} · ${u.bsgId} · ${u.n}`;ul.appendChild(d)});
   }catch(e){toast(e.message)}
 }
 C.days.forEach(d=>{const o=document.createElement("option");o.value=d;o.textContent=d;$("fday").appendChild(o)});
@@ -277,7 +283,11 @@ function drawAccess(){
       t.onclick=async()=>{if(o.active&&!confirm("Switch off "+o.name+"? They will be signed out."))return;try{await bridge({action:"setOfficial",bsgId:o.bsgId,active:!o.active});loadAccess()}catch(e){toast(e.message)}};
       const p=document.createElement("button");p.className="btn";p.textContent="Reset PIN to 0000";
       p.onclick=async()=>{if(!confirm("Reset the PIN of "+o.name+" to 0000?"))return;try{const x=await bridge({action:"resetOfficialPin",bsgId:o.bsgId});toast(x.note)}catch(e){toast(e.message)}};
-      r.appendChild(t);r.appendChild(p);
+      const s=document.createElement("select");
+      s.innerHTML='<option value="content_leader">Contingent Leader</option><option value="state_official">State Official</option>';
+      if(o.role!=="content_leader"&&o.role!=="state_official"){s.insertAdjacentHTML("afterbegin",'<option value="">Change role…</option>');s.value=""}else s.value=o.role;
+      s.onchange=async()=>{if(!s.value||!confirm("Change the role of "+o.name+"? They will have to sign in again."))return loadAccess();try{await bridge({action:"setOfficial",bsgId:o.bsgId,role:s.value});toast("Saved.");loadAccess()}catch(e){toast(e.message)}};
+      r.appendChild(s);r.appendChild(t);r.appendChild(p);
     }
     box.appendChild(el);
   }
@@ -354,12 +364,17 @@ async function loadReviews(){
     el.querySelector(".who").textContent=(v.bsgId?v.name+" · "+v.district+" · "+v.bsgId+(v.phone?" · phone "+v.phone:""):"Anonymous")+" · "+v.time+(v.status==="done"?" · handled":" · open");
     el.querySelector(".ans").textContent=v.response?"Answer: "+v.response:"";
     if(v.hasPhoto) bridge({action:"reviewImage",id:v.id,size:1400}).then(x=>{const im=el.querySelector(".ph");im.src="data:image/jpeg;base64,"+x.data;im.style.display="block"}).catch(()=>{});
-    if(v.bsgId&&/^Certificate/.test(v.topic)){
+    if(r.canAnswer&&v.bsgId&&/^Certificate/.test(v.topic)){
       const cb=document.createElement("button");cb.className="btn";cb.textContent="Open in Certificate issue";
       cb.onclick=()=>{document.querySelector('.tab[data-t="cert"]').click();$("cid").value=v.bsgId;$("cfind").click()};
       el.querySelector(".row").appendChild(cb);
     }
-    {
+    if(r.canAnswer&&v.kind==="Review"){
+      const pb=document.createElement("button");pb.className="btn";pb.textContent=v.published?"Remove from Camp Feedback":"Publish to Camp Feedback";
+      pb.onclick=async()=>{try{await bridge({action:"publishReview",id:v.id,on:!v.published});toast(v.published?"Removed.":"Published. Everyone can see it now.");loadReviews()}catch(e){toast(e.message)}};
+      el.querySelector(".row").appendChild(pb);
+    }
+    if(r.canAnswer){
       const a=document.createElement("button");a.className="btn";a.textContent=!v.bsgId?"Mark as handled":v.response?"Change the answer":"Answer";
       a.onclick=async()=>{const txt=!v.bsgId?"":prompt("Your answer (the person will see it). Leave empty to only mark as handled.",v.response||"");if(txt===null)return;try{await bridge({action:"respondReview",id:v.id,response:txt});loadReviews()}catch(e){toast(e.message)}};
       el.querySelector(".row").appendChild(a);
@@ -455,7 +470,7 @@ async function openPhoto(p){
   const acts=$("macts");acts.innerHTML="";
   const add=(t,cls,fn)=>{const b=document.createElement("button");b.className="btn "+cls;b.textContent=t;b.onclick=fn;acts.appendChild(b)};
   add("Download","",()=>{if(!$("mimg").src)return;const a=document.createElement("a");a.href=$("mimg").src;a.download=`Camporee_${p.no||""}_${p.bsgId}_${p.day||""}_${p.id.slice(0,6)}.jpg`;a.click();bridge({action:"logDownload",photoId:p.id,device:"admin web",network:"web"}).catch(()=>{})});
-  if(p.status==="done"){add("Hide","",()=>act("hide"));if(can("photos.delete"))add("Delete","danger",()=>act("delete"))}
+  if(me.role==="state_official"){}else if(p.status==="done"){add("Hide","",()=>act("hide"));if(can("photos.delete"))add("Delete","danger",()=>act("delete"))}
   if(p.status==="hidden"){add("Unhide","",()=>act("unhide"));if(can("photos.delete"))add("Delete","danger",()=>act("delete"))}
   if(p.status==="deleted"&&can("photos.delete"))add("Restore","",()=>act("restore"));
   try{const d=await bridge({action:"meta",photoId:p.id});
