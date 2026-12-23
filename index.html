@@ -167,7 +167,8 @@ async function bridge(body, auth=true){
 
 // ---------- sign-in (BSG ID + PIN, checked by the Sheet-backed bridge) ----------
 function enter(j){
-  token=j.token;me={bsgId:j.bsgId,name:j.name||j.bsgId,role:j.role,perms:j.perms||[]};
+  if(j.mode!=="admin"){try{sessionStorage.removeItem("tok")}catch(e){}token=null;throw new Error("Please sign in again.")}
+  token=j.token||token;me={bsgId:j.bsgId,name:j.name||j.bsgId,role:j.role,perms:j.perms||[]};
   $("acctab").classList.toggle("hidden",j.role!=="main_admin");
   const so=j.role==="state_official";
   $("revtab").classList.toggle("hidden",j.role!=="main_admin"&&!so);
@@ -185,7 +186,7 @@ async function signIn(){
   $("lerr").textContent="";
   if(!/^BSG\d{9}$/.test(id)||!/^\d{4}$/.test(pin)){$("lerr").textContent="Enter a valid BSG ID and 4-digit PIN.";return}
   $("go").disabled=true;
-  try{enter(await bridge({action:"login",bsgId:id,pin},false))}
+  try{enter(await bridge({action:"login",bsgId:id,pin,mode:"admin"},false))}
   catch(e){$("lerr").textContent=e.message||"Could not sign in."}
   $("go").disabled=false;
 }
