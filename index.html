@@ -74,7 +74,7 @@ main{max-width:1200px;margin:0 auto;padding:20px}
 <div id="app" class="hidden">
   <header><img src="logo.png" alt="" style="height:38px"><h1>KSBSG Camporee 2K26 · Admin</h1><span id="who"></span><button class="btn" id="out">Sign out</button></header>
   <main>
-    <div class="tabs"><button class="tab on" data-t="dash">Dashboard</button><button class="tab" data-t="gal">All photos</button><button class="tab" data-t="req">Requests <b id="rcount"></b></button><button class="tab" data-t="maps">Maps and aerial views</button><button class="tab" data-t="cert">Certificate issue</button><button class="tab" data-t="acc" id="acctab">Access</button><button class="tab" data-t="rev" id="revtab">Reviews and complaints <b id="revcount"></b></button></div>
+    <div class="tabs"><button class="tab on" data-t="dash">Dashboard</button><button class="tab" data-t="gal">All photos</button><button class="tab" data-t="req">Requests <b id="rcount"></b></button><button class="tab" data-t="maps">Maps and aerial views</button><button class="tab" data-t="cert">Certificate issue</button><button class="tab" data-t="acc" id="acctab">Access</button><button class="tab" data-t="fix" id="fixtab">Corrections <b id="fixcount"></b></button><button class="tab" data-t="rev" id="revtab">Reviews and complaints <b id="revcount"></b></button></div>
     <section id="dash">
       <div class="stats" id="stats"></div>
       <div class="bars"><b>Photos per day</b><div id="bars"></div></div>
@@ -101,6 +101,13 @@ main{max-width:1200px;margin:0 auto;padding:20px}
         <p class="muted">New people start with PIN 0000 and must change it at their first sign-in.</p></div>
       <div class="row" style="margin-bottom:8px"><input id="abq" placeholder="Search name, BSG ID or district" style="padding:8px;min-width:260px"> <select id="abftype" style="padding:8px"><option value="">All registration types</option></select> <select id="abfdist" style="padding:8px"><option value="">All districts</option></select> <select id="abfrole" style="padding:8px"><option value="">All roles</option></select> <span class="muted" id="abcount"></span></div>
       <div id="ablist"></div>
+    </section>
+    <section id="fix" class="hidden">
+      <div class="stat" style="margin-bottom:10px"><b>New correction</b>
+        <div class="row" style="margin-top:8px"><input id="fxid" placeholder="BSG ID" maxlength="12" style="padding:8px"> <button class="btn" id="fxfind">Find</button></div>
+        <div id="fxperson"></div>
+      </div>
+      <p class="muted" id="fxsum"></p><div id="fxlist"></div>
     </section>
     <section id="rev" class="hidden"><p class="muted" id="rsum"></p><div id="revlist"></div></section>
     <section id="maps" class="hidden">
@@ -170,6 +177,7 @@ function enter(j){
   if(j.mode!=="admin"){try{sessionStorage.removeItem("tok")}catch(e){}token=null;throw new Error("Please sign in again.")}
   token=j.token||token;me={bsgId:j.bsgId,name:j.name||j.bsgId,role:j.role,perms:j.perms||[]};
   $("acctab").classList.toggle("hidden",j.role!=="main_admin");
+  $("fixtab").classList.toggle("hidden",j.role!=="main_admin");
   const so=j.role==="state_official";
   $("revtab").classList.toggle("hidden",j.role!=="main_admin"&&!so);
   if(so){$("revtab").firstChild.textContent="Feedback ";document.querySelectorAll('.tab[data-t="req"],.tab[data-t="maps"],.tab[data-t="cert"]').forEach(x=>x.classList.add("hidden"));$("fstatus")&&$("fstatus").classList.add("hidden")}
@@ -180,6 +188,7 @@ function enter(j){
   $("login").classList.add("hidden");$("app").classList.remove("hidden");
   $("who").textContent=`${me.name} · ${me.bsgId}`;
   loadDash();loadPendingCount();
+  if(j.role==="main_admin") loadFixes();
 }
 async function signIn(){
   const id=$("bsg").value.trim().toUpperCase(), pin=$("pin").value.trim();
@@ -214,6 +223,8 @@ document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
   $("rev").classList.toggle("hidden",b.dataset.t!=="rev");
   $("cert").classList.toggle("hidden",b.dataset.t!=="cert");
   $("acc").classList.toggle("hidden",b.dataset.t!=="acc");
+  $("fix").classList.toggle("hidden",b.dataset.t!=="fix");
+  if(b.dataset.t==="fix") loadFixes();
   if(b.dataset.t==="req") loadReqs();
   if(b.dataset.t==="maps") loadMaps();
   if(b.dataset.t==="rev") loadReviews();
@@ -312,6 +323,58 @@ $("abq").oninput=drawAccess;
 $("abadd").onclick=async()=>{
   try{await bridge({action:"addOfficial",bsgId:$("abid").value.trim().toUpperCase(),name:$("abname").value,district:$("abdist").value,role:$("abrole").value});
     $("abid").value="";$("abname").value="";$("abdist").value="";toast("Saved.");loadAccess()}catch(e){toast(e.message)}
+};
+
+// ---------- corrections (Main Admin approves) ----------
+const fxImg=(d,label)=>{const w=document.createElement("div");const t=document.createElement("div");t.className="muted";t.textContent=label;w.appendChild(t);
+  if(d){const i=document.createElement("img");i.src="data:image/jpeg;base64,"+d;i.alt=label;i.style.cssText="width:110px;border-radius:6px";w.appendChild(i)}else{w.append("Photo not available")}return w};
+const line=(cls,text)=>{const d=document.createElement("div");if(cls)d.className=cls;d.textContent=text;return d};
+async function loadFixes(){
+  try{const r=await bridge({action:"fixList"});
+    $("fixcount").textContent=r.pending?`(${r.pending})`:"";
+    $("fxsum").textContent=r.items.length?`${r.pending} waiting for approval`:"No correction requests yet.";
+    const box=$("fxlist");box.innerHTML="";
+    r.items.forEach(x=>{
+      const el=document.createElement("div");el.className="stat";el.style.marginBottom="8px";
+      const what={name:"Name",district:"District",photo:"Photo"}[x.field]||x.field;
+      el.appendChild(line("",`${what} change request · ${x.status}`)).style.fontWeight="bold";
+      el.appendChild(line("muted",`${x.bsgId} · asked by ${x.byName||x.by} · ${x.at}`));
+      el.appendChild(line("",`Present name: ${x.oldName}`));
+      el.appendChild(line("",`Present district: ${x.oldDistrict}`));
+      if(x.field!=="photo") el.appendChild(line("",`Requested ${what.toLowerCase()}: ${x.newValue}`)).style.fontWeight="bold";
+      const pics=document.createElement("div");pics.className="row";el.appendChild(pics);
+      const row=document.createElement("div");row.className="row";el.appendChild(row);
+      const add=(t,cls,fn)=>{const b=document.createElement("button");b.className="btn "+cls;b.textContent=t;b.onclick=()=>fn(b);row.appendChild(b)};
+      add("Show photo","",async b=>{b.disabled=true;try{const p=await bridge({action:"fixPhoto",id:x.id});pics.innerHTML="";pics.appendChild(fxImg(p.oldPhoto,"Present photo"));if(x.field==="photo")pics.appendChild(fxImg(p.newPhoto,"Requested photo"))}catch(e){toast(e.message);b.disabled=false}});
+      if(x.status==="pending"){
+        const done=ok=>async()=>{if(!confirm((ok?"Approve":"Reject")+" this change for "+x.oldName+"?"))return;try{await bridge({action:"fixResolve",id:x.id,approve:ok});toast(ok?"Approved and updated.":"Rejected.");loadFixes()}catch(e){toast(e.message)}};
+        add("Approve","primary",done(true));add("Reject","danger",done(false));
+      }
+      box.appendChild(el);
+    });
+  }catch(e){toast(e.message)}
+}
+$("fxfind").onclick=async()=>{
+  const box=$("fxperson");box.innerHTML="";
+  try{const p=await bridge({action:"fixLookup",bsgId:$("fxid").value.trim().toUpperCase()});
+    box.appendChild(line("",`Name: ${p.name}`)).style.fontWeight="bold";
+    box.appendChild(line("",`District: ${p.district}`));
+    box.appendChild(line("muted",`${p.participationNo} · ${p.adventureNo}`));
+    box.appendChild(fxImg(p.photo,"Present photo"));
+    if(p.pending.length) box.appendChild(line("muted","Already waiting: "+p.pending.join(", ")));
+    const sel=document.createElement("select");[["name","Change name"],["district","Change district"],["photo","Change photo"]].forEach(o=>sel.add(new Option(o[1],o[0])));
+    const nm=document.createElement("input");nm.placeholder="CORRECT NAME";nm.maxLength=80;nm.style.padding="8px";nm.oninput=()=>nm.value=nm.value.toUpperCase();
+    const ds=document.createElement("select");p.districts.forEach(d=>ds.add(new Option(d,d)));ds.value=p.district;
+    const fl=document.createElement("input");fl.type="file";fl.accept="image/*";
+    const pick=()=>{nm.classList.toggle("hidden",sel.value!=="name");ds.classList.toggle("hidden",sel.value!=="district");fl.classList.toggle("hidden",sel.value!=="photo")};sel.onchange=pick;
+    const go=document.createElement("button");go.className="btn primary";go.textContent="Send request";
+    go.onclick=async()=>{go.disabled=true;try{
+      const body={action:"fixRequest",bsgId:p.bsgId,field:sel.value};
+      if(sel.value==="photo"){if(!fl.files[0])throw new Error("Choose the new photo.");body.data=await toJpegB64(fl.files[0],1200)}else body.value=sel.value==="name"?nm.value:ds.value;
+      await bridge(body);toast("Request sent.");box.innerHTML="";loadFixes()
+    }catch(e){toast(e.message);go.disabled=false}};
+    const row=document.createElement("div");row.className="row";row.style.marginTop="8px";row.append(sel,nm,ds,fl,go);box.appendChild(row);pick();
+  }catch(e){toast(e.message)}
 };
 
 // ---------- certificate issue ----------
