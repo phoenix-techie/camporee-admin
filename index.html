@@ -353,7 +353,7 @@ async function loadReviews(){
     el.querySelector(".who").textContent=v.name+" · "+v.district+" · "+v.bsgId+(v.phone?" · phone "+v.phone:"")+" · "+v.time+(v.status==="done"?" · handled":" · open");
     el.querySelector(".ans").textContent=v.response?"Answer: "+v.response:"";
     if(v.hasPhoto) bridge({action:"reviewImage",id:v.id,size:1400}).then(x=>{const im=el.querySelector(".ph");im.src="data:image/jpeg;base64,"+x.data;im.style.display="block"}).catch(()=>{});
-    if(can("photos.delete")&&v.topic==="Certificate"){
+    if(can("photos.delete")&&/^Certificate/.test(v.topic)){
       const cb=document.createElement("button");cb.className="btn";cb.textContent="Open in Certificate issue";
       cb.onclick=()=>{document.querySelector('.tab[data-t="cert"]').click();$("cid").value=v.bsgId;$("cfind").click()};
       el.querySelector(".row").appendChild(cb);
