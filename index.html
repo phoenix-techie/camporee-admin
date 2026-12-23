@@ -98,7 +98,7 @@ main{max-width:1200px;margin:0 auto;padding:20px}
       <div class="stat" style="margin-bottom:12px"><b>Add or update a person</b>
         <div class="row" style="margin-top:8px"><input id="abid" placeholder="BSG ID" style="padding:8px"> <input id="abname" placeholder="Name" style="padding:8px"> <input id="abdist" placeholder="District" style="padding:8px">
         <select id="abrole" style="padding:8px"></select> <button class="btn" id="abadd">Add</button></div>
-        <p class="muted">New people start with PIN 0000 and must change it at their first sign-in.</p></div>
+        <p class="muted">New people start with the last 4 digits of their BSG ID as the PIN and must change it at their first sign-in.</p></div>
       <div class="row" style="margin-bottom:8px"><input id="abq" placeholder="Search name, BSG ID or district" style="padding:8px;min-width:260px"> <select id="abftype" style="padding:8px"><option value="">All registration types</option></select> <select id="abfdist" style="padding:8px"><option value="">All districts</option></select> <select id="abfrole" style="padding:8px"><option value="">All roles</option></select> <span class="muted" id="abcount"></span></div>
       <div id="ablist"></div>
     </section>
@@ -300,8 +300,8 @@ function drawAccess(){
     if(o.role!=="main_admin"){
       const t=document.createElement("button");t.className="btn";t.textContent=o.active?"Switch off":"Switch on";
       t.onclick=async()=>{if(o.active&&!confirm("Switch off "+o.name+"? They will be signed out."))return;try{await bridge({action:"setOfficial",bsgId:o.bsgId,active:!o.active});loadAccess()}catch(e){toast(e.message)}};
-      const p=document.createElement("button");p.className="btn";p.textContent="Reset PIN to 0000";
-      p.onclick=async()=>{if(!confirm("Reset the PIN of "+o.name+" to 0000?"))return;try{const x=await bridge({action:"resetOfficialPin",bsgId:o.bsgId});toast(x.note)}catch(e){toast(e.message)}};
+      const p=document.createElement("button");p.className="btn";p.textContent="Reset PIN";
+      p.onclick=async()=>{if(!confirm("Reset the PIN of "+o.name+" to the last 4 digits of the BSG ID?"))return;try{const x=await bridge({action:"resetOfficialPin",bsgId:o.bsgId});toast(x.note)}catch(e){toast(e.message)}};
       const s=document.createElement("select");
       s.innerHTML='<option value="content_leader">Contingent Leader</option><option value="state_official">State Official</option>';
       if(o.role!=="content_leader"&&o.role!=="state_official"){s.insertAdjacentHTML("afterbegin",'<option value="">Change role…</option>');s.value=""}else s.value=o.role;
