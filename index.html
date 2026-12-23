@@ -74,7 +74,7 @@ main{max-width:1200px;margin:0 auto;padding:20px}
 <div id="app" class="hidden">
   <header><img src="logo.png" alt="" style="height:38px"><h1>KSBSG Camporee 2K26 · Admin</h1><span id="who"></span><button class="btn" id="out">Sign out</button></header>
   <main>
-    <div class="tabs"><button class="tab on" data-t="dash">Dashboard</button><button class="tab" data-t="gal">All photos</button><button class="tab" data-t="req">Requests <b id="rcount"></b></button><button class="tab" data-t="maps">Maps and aerial views</button><button class="tab" data-t="cert">Certificate issue</button><button class="tab" data-t="rev">Reviews and complaints <b id="revcount"></b></button></div>
+    <div class="tabs"><button class="tab on" data-t="dash">Dashboard</button><button class="tab" data-t="gal">All photos</button><button class="tab" data-t="req">Requests <b id="rcount"></b></button><button class="tab" data-t="maps">Maps and aerial views</button><button class="tab" data-t="cert">Certificate issue</button><button class="tab" data-t="acc" id="acctab">Access</button><button class="tab" data-t="rev">Reviews and complaints <b id="revcount"></b></button></div>
     <section id="dash">
       <div class="stats" id="stats"></div>
       <div class="bars"><b>Photos per day</b><div id="bars"></div></div>
@@ -93,6 +93,14 @@ main{max-width:1200px;margin:0 auto;padding:20px}
       <div id="clist"></div>
     </section>
     <div id="certview" class="hidden"></div>
+    <section id="acc" class="hidden">
+      <div class="stat" style="margin-bottom:12px"><b>Add or update a person</b>
+        <div class="row" style="margin-top:8px"><input id="abid" placeholder="BSG ID" style="padding:8px"> <input id="abname" placeholder="Name" style="padding:8px"> <input id="abdist" placeholder="District" style="padding:8px">
+        <select id="abrole" style="padding:8px"></select> <button class="btn" id="abadd">Add</button></div>
+        <p class="muted">New people start with PIN 0000 and must change it at their first sign-in.</p></div>
+      <div class="row" style="margin-bottom:8px"><input id="abq" placeholder="Search name, BSG ID or district" style="padding:8px;min-width:260px"> <span class="muted" id="abcount"></span></div>
+      <div id="ablist"></div>
+    </section>
     <section id="rev" class="hidden"><p class="muted" id="rsum"></p><div id="revlist"></div></section>
     <section id="maps" class="hidden">
       <div class="stat" style="margin-bottom:14px">
@@ -159,6 +167,7 @@ async function bridge(body, auth=true){
 // ---------- sign-in (BSG ID + PIN, checked by the Sheet-backed bridge) ----------
 function enter(j){
   token=j.token;me={bsgId:j.bsgId,name:j.name||j.bsgId,role:j.role,perms:j.perms||[]};
+  $("acctab").classList.toggle("hidden",j.role!=="main_admin");
   if(!can("photos.viewAll")){token=null;me=null;throw new Error("You don't have admin access to photos.")}
   try{sessionStorage.setItem("tok",token)}catch(e){}
   bump();
@@ -199,10 +208,12 @@ document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
   $("maps").classList.toggle("hidden",b.dataset.t!=="maps");
   $("rev").classList.toggle("hidden",b.dataset.t!=="rev");
   $("cert").classList.toggle("hidden",b.dataset.t!=="cert");
+  $("acc").classList.toggle("hidden",b.dataset.t!=="acc");
   if(b.dataset.t==="req") loadReqs();
   if(b.dataset.t==="maps") loadMaps();
   if(b.dataset.t==="rev") loadReviews();
   if(b.dataset.t==="cert") loadCerts();
+  if(b.dataset.t==="acc") loadAccess();
   if(b.dataset.t==="gal"&&!$("grid").children.length) loadGrid(true);
 });
 
@@ -246,6 +257,39 @@ async function loadGrid(reset){
   }catch(e){toast(e.message)}
 }
 $("fstatus").onchange=()=>loadGrid(true);$("fday").onchange=()=>loadGrid(true);$("more").onclick=()=>loadGrid(false);
+
+// ---------- access (Main Admin only) ----------
+let ACC=[];
+function drawAccess(){
+  const q=$("abq").value.trim().toLowerCase();
+  const rows=ACC.filter(o=>!q||(o.name+" "+o.bsgId+" "+o.district+" "+o.role).toLowerCase().includes(q)).slice(0,200);
+  $("abcount").textContent=rows.length+" shown of "+ACC.length+" · "+ACC.filter(o=>!o.active).length+" switched off";
+  const box=$("ablist");box.innerHTML="";
+  for(const o of rows){
+    const el=document.createElement("div");el.className="stat";el.style.marginBottom="6px";
+    el.innerHTML='<b></b><div class="muted"></div><div class="row"></div>';
+    el.querySelector("b").textContent=o.name+(o.active?"":" · SWITCHED OFF");
+    el.querySelector(".muted").textContent=o.bsgId+" · "+o.district+" · "+o.role+(o.started?" · has signed in":" · not signed in yet")+(o.phone?" · "+o.phone:"");
+    const r=el.querySelector(".row");
+    if(o.role!=="main_admin"){
+      const t=document.createElement("button");t.className="btn";t.textContent=o.active?"Switch off":"Switch on";
+      t.onclick=async()=>{if(o.active&&!confirm("Switch off "+o.name+"? They will be signed out."))return;try{await bridge({action:"setOfficial",bsgId:o.bsgId,active:!o.active});loadAccess()}catch(e){toast(e.message)}};
+      const p=document.createElement("button");p.className="btn";p.textContent="Reset PIN to 0000";
+      p.onclick=async()=>{if(!confirm("Reset the PIN of "+o.name+" to 0000?"))return;try{const x=await bridge({action:"resetOfficialPin",bsgId:o.bsgId});toast(x.note)}catch(e){toast(e.message)}};
+      r.appendChild(t);r.appendChild(p);
+    }
+    box.appendChild(el);
+  }
+}
+async function loadAccess(){
+  try{const r=await bridge({action:"officials"});ACC=r.officials;
+    $("abrole").innerHTML=r.roles.map(x=>'<option>'+x+'</option>').join("");drawAccess()}catch(e){toast(e.message)}
+}
+$("abq").oninput=drawAccess;
+$("abadd").onclick=async()=>{
+  try{await bridge({action:"addOfficial",bsgId:$("abid").value.trim().toUpperCase(),name:$("abname").value,district:$("abdist").value,role:$("abrole").value});
+    $("abid").value="";$("abname").value="";$("abdist").value="";toast("Saved.");loadAccess()}catch(e){toast(e.message)}
+};
 
 // ---------- certificate issue ----------
 let CERT_TPL=null;
