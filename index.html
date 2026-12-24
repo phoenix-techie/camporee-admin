@@ -307,6 +307,12 @@ function drawAccess(){
       if(o.role!=="content_leader"&&o.role!=="state_official"){s.insertAdjacentHTML("afterbegin",'<option value="">Change role…</option>');s.value=""}else s.value=o.role;
       s.onchange=async()=>{if(!s.value||!confirm("Change the role of "+o.name+"? They will have to sign in again."))return loadAccess();try{await bridge({action:"setOfficial",bsgId:o.bsgId,role:s.value});toast("Saved.");loadAccess()}catch(e){toast(e.message)}};
       r.appendChild(s);r.appendChild(t);r.appendChild(p);
+      const ac=document.createElement("div");ac.className="row";
+      const boxes=[["photos.upload","Upload photos"],["photos.viewAll","See all districts"],["photos.delete","Delete photos"]].map(([k,label])=>{
+        const l=document.createElement("label"),c=document.createElement("input");c.type="checkbox";c.value=k;c.checked=(o.perms||[]).includes(k);if(k==="photos.delete"&&o.role==="state_official"){c.checked=false;c.disabled=true;l.title="State Officials can only view"}l.append(c," "+label);ac.appendChild(l);return c});
+      const sv=document.createElement("button");sv.className="btn";sv.textContent="Save access";
+      sv.onclick=async()=>{const perms=boxes.filter(c=>c.checked).map(c=>c.value);if(!confirm("Save the access of "+o.name+": "+(perms.join(", ")||"none")+"? They will have to sign in again."))return;try{await bridge({action:"setOfficial",bsgId:o.bsgId,perms});toast("Saved.");loadAccess()}catch(e){toast(e.message)}};
+      ac.appendChild(sv);el.appendChild(ac);
     }
     box.appendChild(el);
   }
