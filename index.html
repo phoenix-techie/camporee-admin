@@ -83,6 +83,11 @@ main{max-width:1200px;margin:0 auto;padding:20px}
     </section>
     <section id="req" class="hidden"><div id="rlist"></div></section>
     <section id="cert" class="hidden">
+      <div class="stat hidden" id="bulkbox" style="margin-bottom:12px">
+        <b>Download a whole district</b>
+        <div class="row" style="margin:8px 0"><select id="bdist"></select> <select id="btype"><option>Participation</option><option>Adventure</option></select> <button class="btn" id="bgo">Download ZIP</button></div>
+        <div id="bmsg"></div>
+      </div>
       <div class="stat" style="margin-bottom:12px">
         <b>Issue a certificate</b>
         <div class="row" style="margin:8px 0"><label><input type="radio" name="ctype" value="Adventure" checked> Adventure certificate</label> &nbsp; <label><input type="radio" name="ctype" value="Participation"> Participation certificate</label></div>
@@ -179,6 +184,7 @@ function enter(j){
   token=j.token||token;me={bsgId:j.bsgId,name:j.name||j.bsgId,role:j.role,perms:j.perms||[]};
   $("acctab").classList.toggle("hidden",j.role!=="main_admin");
   $("fixtab").classList.toggle("hidden",j.role!=="main_admin");
+  $("bulkbox").classList.toggle("hidden",j.role!=="main_admin");
   const so=j.role==="state_official";
   $("revtab").classList.toggle("hidden",j.role!=="main_admin"&&!so);
   if(so){$("revtab").firstChild.textContent="Feedback ";document.querySelectorAll('.tab[data-t="req"],.tab[data-t="maps"],.tab[data-t="cert"]').forEach(x=>x.classList.add("hidden"));$("fstatus")&&$("fstatus").classList.add("hidden")}
@@ -425,7 +431,47 @@ function showCert(c){
     try{const r=await bridge({action:"certPhoto",no:c.no,data:await toJpegB64(f,900)});c.hasPhoto=true;$("cpmsg").textContent="Photo saved.";await loadPh();loadCerts()}catch(e){$("cpmsg").textContent=e.message}};
   $("cprint").onclick=()=>window.print();$("cclose").onclick=()=>v.classList.add("hidden");
 }
+// ZIP with no compression (PDFs are already compressed)
+function makeZip(files){
+  const crcT=Array.from({length:256},(_,n)=>{let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;return c>>>0});
+  const crc=d=>{let c=0xFFFFFFFF;for(let i=0;i<d.length;i++)c=crcT[(c^d[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0};
+  const rec=(len,fields)=>{const a=new Uint8Array(len),v=new DataView(a.buffer);fields.forEach(([o,n,x])=>n===2?v.setUint16(o,x,true):v.setUint32(o,x,true));return a};
+  const parts=[],dir=[];let off=0;
+  files.forEach(f=>{
+    const name=new TextEncoder().encode(f.name),c=crc(f.data),n=f.data.length;
+    parts.push(rec(30,[[0,4,0x04034b50],[4,2,20],[12,2,33],[14,4,c],[18,4,n],[22,4,n],[26,2,name.length]]),name,f.data);
+    dir.push(rec(46,[[0,4,0x02014b50],[4,2,20],[6,2,20],[14,2,33],[16,4,c],[20,4,n],[24,4,n],[28,2,name.length],[42,4,off]]),name);
+    off+=30+name.length+n;
+  });
+  const size=dir.reduce((a,x)=>a+x.length,0);
+  return new Blob([...parts,...dir,rec(22,[[0,4,0x06054b50],[8,2,files.length],[10,2,files.length],[12,4,size],[16,4,off]])],{type:"application/zip"});
+}
+async function loadDistricts(){
+  if(me.role!=="main_admin"||$("bdist").options.length) return;
+  try{const r=await bridge({action:"certDistrict"});r.districts.forEach(d=>$("bdist").add(new Option(d,d)))}catch(e){$("bmsg").textContent=e.message}
+}
+$("bgo").onclick=async()=>{
+  const district=$("bdist").value,type=$("btype").value,msg=t=>$("bmsg").textContent=t;
+  if(!district) return;
+  $("bgo").disabled=true;
+  try{
+    msg("Checking…");
+    const r=await bridge({action:"certDistrict",district,type}),files=[];
+    for(let i=0;i<r.items.length;i+=5){
+      msg("Getting "+Math.min(i+5,r.items.length)+" of "+r.items.length+"…");
+      const b=await bridge({action:"certBatch",type,ids:r.items.slice(i,i+5)});
+      b.files.forEach(f=>files.push({name:f.bsgId+(type==="Adventure"?"_A":"_P")+".pdf",data:Uint8Array.from(atob(f.pdf),c=>c.charCodeAt(0))}));
+    }
+    if(files.length){
+      const a=document.createElement("a");a.href=URL.createObjectURL(makeZip(files));a.download=district+" "+type+" Certificates.zip";
+      document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    }
+    msg(files.length+" certificates downloaded."+(r.waiting?" "+r.waiting+" are not made yet.":""));
+  }catch(e){msg(e.message)}
+  $("bgo").disabled=false;
+};
 async function loadCerts(){
+  loadDistricts();
   let r={certificates:[],count:0,adventure:0,participation:0};
   try{r=await bridge({action:"certificates"});CERT_TPL=r.template}catch(e){toast(e.message)}
   $("csum").textContent=r.count+" issued: "+r.adventure+" Adventure, "+r.participation+" Participation. The wording can be changed in the Config tab of the Sheet.";
