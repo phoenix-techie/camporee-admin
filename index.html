@@ -74,7 +74,8 @@ main{max-width:1200px;margin:0 auto;padding:20px}
 <div id="app" class="hidden">
   <header><img src="logo.png" alt="" style="height:38px"><h1>KSBSG Camporee 2K26 · Admin</h1><span id="who"></span><button class="btn" id="out">Sign out</button></header>
   <main>
-    <div class="tabs"><button class="tab on" data-t="dash">Dashboard</button><button class="tab" data-t="gal">All photos</button><button class="tab" data-t="req">Requests <b id="rcount"></b></button><button class="tab" data-t="maps">Maps and aerial views</button><button class="tab" data-t="cert">Certificate issue</button><button class="tab" data-t="acc" id="acctab">Access</button><button class="tab" data-t="fix" id="fixtab">Corrections <b id="fixcount"></b></button><button class="tab" data-t="rev" id="revtab">Reviews and complaints <b id="revcount"></b></button></div>
+    <div class="tabs"><button class="tab on" data-t="dash">Dashboard</button><button class="tab" data-t="gal">All photos</button><button class="tab" data-t="req">Requests <b id="rcount"></b></button><button class="tab" data-t="maps">Maps and aerial views</button><button class="tab" data-t="cert">Certificate issue</button><button class="tab" data-t="acc" id="acctab">Access</button><button class="tab" data-t="fix" id="fixtab">Corrections <b id="fixcount"></b></button><button class="tab" data-t="rev" id="revtab">Reviews and complaints <b id="revcount"></b></button><button class="tab" data-t="lf">Lost and Found</button></div>
+    <section id="lf" class="hidden"><div id="lflist"></div></section>
     <section id="dash">
       <div class="stats" id="stats"></div>
       <div class="bars"><b>Photos per day</b><div id="bars"></div></div>
@@ -224,6 +225,8 @@ document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
   $("cert").classList.toggle("hidden",b.dataset.t!=="cert");
   $("acc").classList.toggle("hidden",b.dataset.t!=="acc");
   $("fix").classList.toggle("hidden",b.dataset.t!=="fix");
+  $("lf").classList.toggle("hidden",b.dataset.t!=="lf");
+  if(b.dataset.t==="lf") loadLost();
   if(b.dataset.t==="fix") loadFixes();
   if(b.dataset.t==="req") loadReqs();
   if(b.dataset.t==="maps") loadMaps();
@@ -232,6 +235,26 @@ document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{
   if(b.dataset.t==="acc") loadAccess();
   if(b.dataset.t==="gal"&&!$("grid").children.length) loadGrid(true);
 });
+
+// ---------- lost and found ----------
+async function loadLost(){
+  const box=$("lflist"); box.textContent="Loading…";
+  const el=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e};
+  try{
+    const r=await bridge({action:"lfList"});
+    box.textContent=r.items.length?"":"Nothing posted yet.";
+    r.items.forEach(o=>{
+      const d=el("div","");d.className="bars";
+      d.append(el("b",o.kind+": "+o.item));
+      if(o.place)d.append(el("div","Place: "+o.place));
+      d.append(el("div",[o.name,o.district,o.phone,o.time].filter(Boolean).join(" · ")));
+      const btn=(label,fn)=>{const b=el("button",label);b.className="btn";b.onclick=async()=>{b.disabled=true;try{await fn(b)}catch(e){alert(e.message)}b.disabled=false};d.append(b)};
+      if(o.hasPhoto)btn("See photo",async b=>{const p=await bridge({action:"lfImage",id:o.id}),i=new Image();i.src="data:image/jpeg;base64,"+p.data;i.style.cssText="display:block;max-width:100%;max-height:360px";d.append(i);b.remove()});
+      if(o.canClose)btn("Returned to owner. Remove",async()=>{await bridge({action:"lfClose",id:o.id});d.remove()});
+      box.append(d);
+    });
+  }catch(e){box.textContent=e.message}
+}
 
 // ---------- dashboard ----------
 async function loadDash(){
